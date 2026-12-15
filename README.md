@@ -184,10 +184,18 @@ webserver — treat that as the boundary and keep both on the venue LAN.
 
 ### Docker
 
-A docker compose file is provided for development: `docker compose up` serves the repo with php:8.0-apache at <http://localhost:8080>, with the project root bind-mounted to `/var/www/html`.
+A docker compose file is provided for development: `docker compose up` serves the repo with php:8.6-apache at <http://localhost:8080>, with the project root bind-mounted to `/var/www/html`.
 
-Inside the container `127.0.0.1` is the container itself, not your machine, so the default
-`$openkjApiBase` won't find OpenKJ. Point it at the host instead:
+To refresh PHP patch releases and the tunnel connector during a maintenance window, run
+
+```bash
+docker compose -f docker-compose.tunnel.yml pull
+docker compose -f docker-compose.tunnel.yml up -d
+```
+
+For development, omit the `-f docker-compose.tunnel.yml` argument. Both stacks use Compose-generated web container names. Use `docker compose exec songbook` with the appropriate project file.
+
+The default API address connects to OpenKJ on the Docker host.
 
 ```php
 $openkjApiBase = 'http://host.docker.internal:5050';
@@ -198,10 +206,10 @@ change; try not to sweep it into unrelated commits.
 
 ### Checking your work
 
-There's no test suite. To syntax-check everything without installing php locally:
+Run the PHP checks in an isolated container. The tests use a local OpenKJ stub.
 
 ```bash
-docker run --rm -v "$PWD:/app" -w /app php:8.0-cli sh -c 'for f in *.php *.inc; do php -l "$f"; done'
+docker run --rm --network none -v "$PWD:/app:ro" -w /app php:8.6-apache sh tests/check.sh
 ```
 
 ### Assets (css)

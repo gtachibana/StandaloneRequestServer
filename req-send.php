@@ -14,6 +14,11 @@ if (!preg_match('/^[A-Za-z0-9_-]{11}$/', $videoId)) $videoId = '';
 $durationSeconds = isset($_POST['durationSeconds']) ? (int)$_POST['durationSeconds'] : 0;
 
 $user = okj_user();
+if ($user['unreachable'])
+{
+  reqFormContent($songid, $artist, $title, $videoId, $durationSeconds);
+  exit;
+}
 
 if ($videoId !== '')
 {

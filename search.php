@@ -33,7 +33,7 @@ if (!$fragment)
 echo '<div id="data-target">';
 
 // Validate that query is not just whitespace, and is 3 or more characters
-if (ctype_space($input_query) || strlen($input_query) < 3) {
+if (!okj_search_ready($input_query)) {
   helpHints();
 } else {
 
@@ -47,36 +47,7 @@ if (ctype_space($input_query) || strlen($input_query) < 3) {
   } elseif (!$res['ok']) {
     errorBanner($res['error']);
   } else {
-    $songs = isset($res['data']['songs']) && is_array($res['data']['songs']) ? $res['data']['songs'] : array();
-
-    // A library can hold the same song several times over (multiple discs or
-    // file formats); singers only care about one of them.
-    $unique = array();
-    foreach ($songs as $song)
-    {
-      $key = strtolower((isset($song['artist']) ? $song['artist'] : '') . ' - ' . (isset($song['title']) ? $song['title'] : ''));
-      if (!isset($unique[$key])) $unique[$key] = $song;
-    }
-
-    $accepting = okj_accepting();
-    $count = count($unique);
-    $results_str = ($count === 1) ? 'result' : 'results';
-    $truncated = (count($songs) >= $searchLimit);
-
-    echo "<p><strong>$count search $results_str for \"" . h($input_query) . "\"</strong>";
-
-    if ($count > 0) {
-      if ($truncated) echo "<br/>Showing the first $count &mdash; narrow your search to see more.";
-      if ($accepting) {
-        echo '<br/>Tap a song to request it.</p><div>';
-      } else {
-        echo '</p><div class="not-accepting">';
-      }
-      songButtons($unique, $accepting);
-      echo '</div>';
-    } else {
-      echo "</p><p>Sorry, no match found.</p>";
-    }
+    renderSongResults($res['data'], $searchLimit, $input_query);
   }
 }
 

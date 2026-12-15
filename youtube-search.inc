@@ -59,7 +59,6 @@ function okj_yt_http_get($url, $timeout)
     $body = curl_exec($ch);
     $status = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
     $error = curl_error($ch);
-    curl_close($ch);
     if ($body === false) return array('ok' => false, 'body' => '', 'status' => 0,
       'error' => $error !== '' ? $error : 'Could not reach YouTube');
   }
@@ -75,7 +74,8 @@ function okj_yt_http_get($url, $timeout)
     )));
     $body = @file_get_contents($url, false, $context);
     if ($body === false) return array('ok' => false, 'body' => '', 'status' => 0, 'error' => 'Could not reach YouTube');
-    $status = okj_final_http_status(isset($http_response_header) ? $http_response_header : null);
+    $status = okj_final_http_status(function_exists('http_get_last_response_headers')
+      ? http_get_last_response_headers() : ($http_response_header ?? null));
   }
 
   if ($status < 200 || $status >= 300)

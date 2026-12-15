@@ -25,7 +25,7 @@ $fragment = okj_is_fragment();
 // Searched before a byte is written, because okj_yt_search() lets go of the
 // session lock for the length of the YouTube fetch and has to take it back
 // afterwards - which session_start() can only do while headers are unsent.
-$res = (strlen($input_query) >= 3) ? okj_yt_search($input_query) : null;
+$res = (okj_search_ready($input_query)) ? okj_yt_search($input_query) : null;
 
 if (!$fragment)
 {
@@ -46,9 +46,15 @@ if (!$fragment)
       hx-get="/youtube.php"
       hx-sync="this:replace"
       hx-push-url="true"
-      hx-trigger="input[this.value.trim().length > 2] changed delay:700ms, search"
+      hx-trigger="input changed delay:700ms, search"
+      hx-on:input="
+        if (Array.from(this.value.trim()).length < 3) {
+          htmx.trigger(this, &quot;htmx:abort&quot;);
+          document.getElementById(&quot;yt-target&quot;).replaceChildren();
+        }"
       hx-target="#yt-target"
       hx-select="#yt-target"
+      hx-swap="outerHTML"
       hx-indicator="#yt-indicator"
       >
       </div>

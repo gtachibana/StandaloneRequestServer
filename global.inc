@@ -3,7 +3,7 @@ include_once("settings.inc");
 
 // OpenKJ hands over local wall-clock times with no UTC offset, so PHP has to be
 // standing in the venue's zone to read one back correctly - and PHP defaults to
-// UTC whenever php.ini says nothing, which the stock php:8.0-apache image does.
+// UTC whenever php.ini says nothing, which the stock php:8.6-apache image does.
 // An identifier PHP doesn't know is left alone rather than allowed to warn on
 // every page; DateTimeZone is what validates it, since it accepts the legacy
 // names (US/Hawaii and friends) that timezone_identifiers_list() omits.
@@ -206,7 +206,6 @@ function okj_call($method, $path, $body = null, $query = array())
     $raw = curl_exec($ch);
     $status = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
     $curlError = curl_error($ch);
-    curl_close($ch);
     if ($raw === false)
     {
       $unreachable = $curlError ? $curlError : 'Could not reach the KJ software';
@@ -228,7 +227,8 @@ function okj_call($method, $path, $body = null, $query = array())
       $unreachable = 'Could not reach the KJ software';
       return okj_failure($unreachable);
     }
-    $status = okj_final_http_status(isset($http_response_header) ? $http_response_header : null);
+    $status = okj_final_http_status(function_exists('http_get_last_response_headers')
+      ? http_get_last_response_headers() : ($http_response_header ?? null));
   }
 
   $data = json_decode($raw, true);
@@ -358,7 +358,10 @@ function okj_user($refresh = false)
   // exactly one: a successful response saying authenticated:false. Expired or
   // revoked both land there - the latter is a real path, since a KJ resetting a
   // forgotten password ends that account's sessions.
-  if ($res['ok'] && empty($res['data']['authenticated']))
+  if ($res['ok'] && !is_bool($res['data']['authenticated'] ?? null))
+    $res = okj_failure('Unexpected account response');
+
+  if ($res['ok'] && $res['data']['authenticated'] === false)
   {
     okj_forget_token();
     return $user;
@@ -814,11 +817,14 @@ function okj_event_stream_script()
   // Signed out and not looking at the rotation, no frame on this stream could
   // change anything on this page - so don\'t hold a socket open on OpenKJ\'s
   // main thread for it.
-  if (me === "" && !watchQueue) return;
 
   // hx-boost swaps the body without a page load, so an earlier subscriber can
   // still be live here.
-  if (window.okjQueueStream) { window.okjQueueStream.close(); }
+  if (window.okjQueueStream) {
+    window.okjQueueStream.close();
+    window.okjQueueStream = null;
+  }
+  if (me === "" && !watchQueue) return;
 
   var stream = new EventSource(' . $url . ');
   var pending = null;
@@ -833,6 +839,7 @@ function okj_event_stream_script()
     if (pending) { clearTimeout(pending); }
     pending = setTimeout(function () {
       pending = null;
+      if (window.okjQueueStream !== stream) return;
       // No rotation on this page. The stream stays open regardless - it is
       // still carrying this singer\'s "upnext".
       var el = document.getElementById("queue-target");
@@ -999,6 +1006,11 @@ function offlineNotice($message)
  * Shared UI pieces
  * ------------------------------------------------------------------ */
 
+function okj_search_ready($query)
+{
+  return preg_match('/^.{3}/us', $query) === 1;
+}
+
 function searchform($query = "")
 {
   $disabled = ($query == "") ? "disabled" : "";
@@ -1013,9 +1025,10 @@ function searchform($query = "")
       hx-get="/search.php"
       hx-sync="this:replace"
       hx-push-url="true"
-      hx-trigger="input[this.value.trim().length > 2 || this.value.length === 0] changed delay:250ms, search"
+      hx-trigger="input changed delay:250ms, search"
       hx-target="#data-target"
       hx-select="#data-target"
+      hx-swap="outerHTML"
       hx-indicator="#search-indicator"
       hx-on:clear-search="
         this.value = \'\';
@@ -1023,6 +1036,10 @@ function searchform($query = "")
         htmx.find(\'#song-search-input-clear\').setAttribute(\'disabled\', \'true\');
       "
       hx-on:input="
+        if (Array.from(this.value.trim()).length < 3) {
+          htmx.trigger(this, &quot;htmx:abort&quot;);
+          document.getElementById(&quot;data-target&quot;).replaceChildren();
+        }
         if (this.value.length > 0)
           htmx.find(\'#song-search-input-clear\').removeAttribute(\'disabled\');
         else
@@ -1084,6 +1101,46 @@ function favStar($songId, $isFavorite, $error = '', $render = 'toggle')
     hx-vals='$vals'>" . ($isFavorite ? '&#9733;' : '&#9734;') . "</button>";
 }
 
+// Multiple discs can carry the same song. Keep the first matching edition.
+function okj_unique_songs($songs)
+{
+  $unique = array();
+  foreach ($songs as $song)
+  {
+    $key = strtolower(($song['artist'] ?? '') . "\0" . ($song['title'] ?? ''));
+    if (!isset($unique[$key])) $unique[$key] = $song;
+  }
+  return array_values($unique);
+}
+
+function renderSongResults($data, $limit, $query, $by = null)
+{
+  $songs = is_array($data['songs'] ?? null) ? $data['songs'] : array();
+  $unique = okj_unique_songs($songs);
+  $count = count($unique);
+  if ($by === null)
+  {
+    $label = $count === 1 ? 'result' : 'results';
+    echo '<p><strong>' . $count . ' search ' . $label . ' for "' . h($query) . '"</strong>';
+  }
+  else
+  {
+    $label = $count === 1 ? 'song' : 'songs';
+    echo '<p><strong>' . $count . ' ' . $label . ' with ' . h($by) . ' starting with &ldquo;' . h($query) . '&rdquo;</strong>';
+  }
+  if (!$count)
+  {
+    echo $by === null ? '</p><p>Sorry, no match found.</p>'
+      : '</p><p>Nothing in the songbook under that letter.</p>';
+    return;
+  }
+  if (count($songs) >= $limit) echo '<br/>Showing the first ' . $count . ' &mdash; narrow your search to see more.';
+  $accepting = okj_accepting();
+  echo $accepting ? '<br/>Tap a song to request it.</p><div>' : '</p><div class="not-accepting">';
+  songButtons($unique, $accepting);
+  echo '</div>';
+}
+
 // The API has no lookup-song-by-id route, so artist & title ride along in
 // hx-vals to spare the request modal an extra round trip.
 function songButtons($songs, $accepting)
@@ -1137,6 +1194,12 @@ function songButtons($songs, $accepting)
 function reqFormContent($songid = "", $artist = "", $title = "", $videoId = "", $durationSeconds = 0)
 {
   $user = okj_user();
+  if ($user['unreachable'])
+  {
+    offlineNotice("Could not verify your account. Close this window and try again.");
+    echo '<button type="button" class="close" hx-on:click="htmx.trigger(this.closest(&quot;#req-modal&quot;), &quot;remove-req-modal&quot;)">Close</button>';
+    return;
+  }
   echo "<input type=\"hidden\" name=\"songid\" value=\"" . h($songid) . "\">
   <input type=\"hidden\" name=\"artist\" value=\"" . h($artist) . "\">
   <input type=\"hidden\" name=\"title\" value=\"" . h($title) . "\">";

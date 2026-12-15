@@ -94,7 +94,7 @@ function okj_key_controls($keyChange, $error = '')
 // array_key_exists(), the same gate key_change gets.
 //
 // Unlike the key nudge this goes through queue-action.php and re-renders the
-// whole rotation, inheriting #queue-target's four htmx attributes to do it: it
+// whole rotation, using the queue target and swap settings to do it: it
 // is tapped once rather than several times in a row, and what the singer wants
 // to see next is the rotation moving on without them.
 function okj_skip_control($nowPlaying)
@@ -106,7 +106,7 @@ function okj_skip_control($nowPlaying)
   // that can be trusted.
   echo '<div class="skip-control">
     <button type="button" class="skip"
-      hx-post="/queue-action.php"
+      hx-post="/queue-action.php" hx-sync="#queue-target:drop"
       hx-confirm="End your song now? The rotation moves on to the next singer."
       hx-vals=\'' . hxvals(array('action' => 'skip')) . '\'>End my song</button>
     </div>';
@@ -177,8 +177,7 @@ function okj_cheer_bar($nowPlaying, $user)
     //
     // All four attributes inherited from #queue-target have to go: hx-select
     // would hunt for a #queue-target in an empty body, and the inherited
-    // hx-sync="this:replace" would have every tap and the queue's own poll
-    // aborting each other. "queue all" rather than replace because each tap is
+    // hx-sync="this:abort" would drop taps during a poll. "queue all" rather than replace because each tap is
     // a distinct cheer that should reach the API, not a request for the latest
     // state that a newer one supersedes.
     echo '<button type="button" class="cheer"
@@ -227,14 +226,14 @@ function okj_own_song_controls($entry, $isFirst, $isLast, $canMove)
   if ($canMove)
   {
     echo '<button title="Sing this sooner" aria-label="Sing this sooner"' . ($isFirst ? ' disabled' : '') . '
-      hx-post="/queue-action.php"
+      hx-post="/queue-action.php" hx-sync="#queue-target:drop"
       hx-vals=\'' . hxvals(array('action' => 'up', 'entryId' => $entryId)) . '\'>&uarr;</button>';
     echo '<button title="Sing this later" aria-label="Sing this later"' . ($isLast ? ' disabled' : '') . '
-      hx-post="/queue-action.php"
+      hx-post="/queue-action.php" hx-sync="#queue-target:drop"
       hx-vals=\'' . hxvals(array('action' => 'down', 'entryId' => $entryId)) . '\'>&darr;</button>';
   }
   echo '<button title="Remove this song" aria-label="Remove this song" class="remove"
-    hx-post="/queue-action.php"
+    hx-post="/queue-action.php" hx-sync="#queue-target:drop"
     hx-vals=\'' . hxvals(array('action' => 'remove', 'entryId' => $entryId)) . '\'>&times;</button>';
   echo '</span>';
 }
@@ -391,10 +390,12 @@ function renderQueueFragment($actionError = '')
   $user = okj_user();
   $res = okj_get('/local/queue');
 
+  // A mutation can interrupt a refresh. While it runs, drop polls and duplicate taps.
+  // Each mutation returns the refreshed rotation itself.
   echo '<div id="queue-target"
     hx-get="/queue.php"
     hx-trigger="every ' . $pollSeconds . 's, queue-changed"
-    hx-sync="this:replace"
+    hx-sync="this:abort"
     hx-target="this"
     hx-swap="outerHTML"
     hx-select="#queue-target">';
@@ -435,7 +436,7 @@ function renderQueueFragment($actionError = '')
     echo $away
       ? '<p><strong>You&rsquo;re marked away</strong> &mdash; the rotation will skip you until you&rsquo;re back.</p>'
       : '<p>Stepping out for a bit? Mark yourself away and the rotation will skip you.</p>';
-    echo '<button hx-post="/queue-action.php" hx-vals=\''
+    echo '<button hx-post="/queue-action.php" hx-sync="#queue-target:drop" hx-vals=\''
       . hxvals(array('action' => 'away', 'away' => $away ? '0' : '1')) . '\'>'
       . ($away ? 'I&rsquo;m back' : 'I&rsquo;ve stepped away') . '</button>';
     echo '</div>';
@@ -469,7 +470,7 @@ function renderQueueFragment($actionError = '')
   {
     okj_render_queue_entries($requests, $user);
     if (!$user['authenticated'])
-      echo '<p class="hint"><a href="/account.php" hx-boost="true">Sign in</a> to reorder or remove your own songs.</p>';
+      echo '<p class="hint"><a href="/account.php">Sign in</a> to reorder or remove your own songs.</p>';
   }
   else
   {

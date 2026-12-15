@@ -1,8 +1,6 @@
-version: '3.9'
 services:
   songbook:
-    image: php:8.0-apache
-    container_name: songbook
+    image: php:8.6-apache
     volumes:
       - .:/var/www/html
     ports:
