@@ -140,19 +140,20 @@ else
         {
           echo '<button type="button" class="yt-thumb" title="Preview this video"
             hx-on:click="
-              document.querySelectorAll(\'.yt-media.playing\').forEach(function (m) {
+              document.querySelectorAll(\'.yt-result.playing\').forEach(function (m) {
                 m.classList.remove(\'playing\');
                 const playing = m.querySelector(\'iframe\');
                 if (playing) playing.remove();
               });
               const media = this.parentElement;
               const frame = document.createElement(\'iframe\');
+              frame.referrerPolicy = \'strict-origin-when-cross-origin\';
               frame.src = \'https://www.youtube-nocookie.com/embed/' . h($videoId) . '?autoplay=1&amp;rel=0&amp;playsinline=1\';
               frame.title = \'YouTube preview\';
               frame.allow = \'autoplay; encrypted-media; picture-in-picture\';
               frame.allowFullscreen = true;
               media.appendChild(frame);
-              media.classList.add(\'playing\');
+              media.closest(\'.yt-result\').classList.add(\'playing\');
             ">
             <img src="' . h($video['thumb']) . '" alt="" loading="lazy" referrerpolicy="no-referrer">
             <span class="yt-play" aria-hidden="true">&#9654;</span>
@@ -195,6 +196,8 @@ else
         }
 
         echo '<p class="yt-meta">';
+        echo '<a href="https://www.youtube.com/watch?v=' . h($videoId) . '"
+          target="_blank" rel="noopener" hx-boost="false">Watch on YouTube</a> ';
         if ($video['channel'] !== '') echo '<span class="yt-channel">' . h($video['channel']) . '</span>';
         if ($tooLong)
           echo ' <span class="yt-badge too-long">Too long &mdash; over ' . h(okj_fmt_duration($maxDuration)) . '</span>';

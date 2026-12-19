@@ -348,9 +348,7 @@ p.hint,
   margin-bottom: 0.2rem;
 }
 
-/* Fixed width so the titles beside them line up down the page, and a fixed 16:9
-   box so the row doesn't jump when the <img> loads or is replaced by the
-   iframe. */
+/* Keep idle thumbnails aligned beside the titles. */
 .yt-media {
   flex: 0 0 auto;
   width: 7.5rem;
@@ -398,15 +396,23 @@ p.hint,
 .yt-thumb:hover .yt-play {
   background: rgb(0 0 0 / 15%);
 }
-/* The iframe replaces the thumbnail in the same box, so the row keeps its
-   height and the list doesn't reflow under the singer's thumb. */
-.yt-media.playing .yt-thumb {
+/* Give the player the whole row and keep controls usable on narrow phones. */
+.yt-result.playing {
+  display: block;
+}
+.yt-result.playing .yt-media {
+  width: 100%;
+  min-height: 200px;
+  margin-bottom: 0.5rem;
+}
+.yt-result.playing .yt-thumb {
   display: none;
 }
 .yt-media iframe {
   display: block;
   width: 100%;
   height: 100%;
+  min-height: 200px;
   border: none;
 }
 
