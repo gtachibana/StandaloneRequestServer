@@ -1,0 +1,5 @@
+# The repo root is the web root, so keep everything that isn't a page or an asset private.
+# Dotfiles: .git, .env (holds the tunnel token), .claude
+RedirectMatch 404 "/\.(?!well-known(/|$))"
+# PHP includes would be served as source, and docs aren't pages
+RedirectMatch 404 "(?i)\.(inc|md)(/|$)"
